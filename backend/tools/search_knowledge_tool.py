@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import re
 from pathlib import Path
 from typing import Any, Type
@@ -14,6 +15,10 @@ from llama_index.embeddings.openai import OpenAIEmbedding
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from config import get_settings
+
+
+logger = logging.getLogger(__name__)
+SUPPORTED_TEXT_SUFFIXES = {".md", ".txt", ".json"}
 
 
 class SearchKnowledgeInput(BaseModel):
@@ -47,7 +52,7 @@ class KnowledgeIndex:
     def _fingerprint(self) -> str:
         payload: list[str] = []
         for path in sorted(self.knowledge_dir.rglob("*")):
-            if path.is_file():
+            if path.is_file() and path.suffix.lower() in SUPPORTED_TEXT_SUFFIXES:
                 stat = path.stat()
                 payload.append(f"{path.relative_to(self.root_dir)}:{stat.st_mtime_ns}:{stat.st_size}")
         return hashlib.md5("\n".join(payload).encode("utf-8")).hexdigest()
@@ -69,17 +74,17 @@ class KnowledgeIndex:
     def _load_documents(self) -> list[Document]:
         docs: list[Document] = []
         for path in sorted(self.knowledge_dir.rglob("*")):
-            if not path.is_file():
+            if not path.is_file() or path.suffix.lower() not in SUPPORTED_TEXT_SUFFIXES:
                 continue
-            text = path.read_text(encoding="utf-8").strip()
+            source = str(path.relative_to(self.root_dir)).replace("\\", "/")
+            try:
+                text = path.read_text(encoding="utf-8").strip()
+            except UnicodeDecodeError as exc:
+                logger.warning("Skipping non-UTF-8 knowledge document %s (%s)", source, exc.reason)
+                continue
             if not text:
                 continue
-            docs.append(
-                Document(
-                    text=text,
-                    metadata={"source": str(path.relative_to(self.root_dir)).replace("\\", "/")},
-                )
-            )
+            docs.append(Document(text=text, metadata={"source": source}))
         return docs
 
     def rebuild(self) -> None:
