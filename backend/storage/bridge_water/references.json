@@ -1,0 +1,34 @@
+[
+  {
+    "title": "公路桥涵施工技术规范",
+    "standard": "JTG/T 3650—2020",
+    "effective_from": "2020-10-01",
+    "clause": "11.4.1 第3项",
+    "pdf_pages": [
+      165,
+      166
+    ],
+    "printed_pages": [
+      154,
+      155
+    ],
+    "source_sha256": "47ba07298baca0be6c9befacdd7881a7109eb0326f2f4d7fcd25818cd1fa2e51",
+    "excerpt": "采用吸泥吹砂等方法下沉时，必须备有向井内补水的设施，应保持井内外的水位平衡或井内水位略高于井外水位",
+    "subject": "井内外水位"
+  },
+  {
+    "title": "公路桥梁施工监控技术规程",
+    "standard": "JTG/T 3650-01—2022",
+    "effective_from": "2023-01-01",
+    "clause": "7.0.2",
+    "pdf_pages": [
+      30
+    ],
+    "printed_pages": [
+      26
+    ],
+    "source_sha256": "8ca96838b71bc3e37d5b784631920946523bde35694c0833ef510a58eb7c8b1a",
+    "excerpt": "施工监控方案宜包括工程概况、监控依据与目标、工作内容、监测实施、控制方法、人员及设备安排等内容。",
+    "subject": "监控方案"
+  }
+]
