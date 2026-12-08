@@ -1,3 +1,5 @@
+"""Agent API 层。估算提示词、会话消息、工具记录和文件占用的 Token。"""
+
 from __future__ import annotations
 
 from typing import Any
@@ -6,9 +8,8 @@ import tiktoken
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from config import runtime_config
+from api.session_io import session_operation
 from graph.agent import agent_manager
-from graph.prompt_builder import build_system_prompt
 
 router = APIRouter()
 
@@ -20,17 +21,19 @@ class FileTokensRequest(BaseModel):
 
 
 def _count_tokens(text: str) -> int:
+    """使用同一分词器估算文本长度，使页面上的各项计数口径一致。"""
     return len(ENCODER.encode(text or ""))
 
 
 @router.get("/tokens/session/{session_id}")
 async def session_tokens(session_id: str) -> dict[str, int]:
+    """分别统计该会话实际提示词和已存消息，工具输入输出也计入消息。"""
     session_manager = agent_manager.session_manager
     if session_manager is None or agent_manager.base_dir is None:
         raise HTTPException(status_code=503, detail="Agent manager is not initialized")
 
-    record = session_manager.get_history(session_id)
-    system_prompt = build_system_prompt(agent_manager.base_dir, runtime_config.get_rag_mode())
+    record = await session_operation(session_manager.get_history, session_id)
+    system_prompt = agent_manager.system_prompt_for(record)
     message_text = []
     for item in record.get("messages", []):
         message_text.append(str(item.get("content", "")))
@@ -48,6 +51,7 @@ async def session_tokens(session_id: str) -> dict[str, int]:
 
 @router.post("/tokens/files")
 async def file_tokens(payload: FileTokensRequest) -> dict[str, Any]:
+    """按请求列出的路径统计可读文件的 Token，汇总逐文件结果。"""
     if agent_manager.base_dir is None:
         raise HTTPException(status_code=503, detail="Agent manager is not initialized")
 

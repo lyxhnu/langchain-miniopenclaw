@@ -1,9 +1,11 @@
+"""Agent 配置层。加载后端环境变量和运行时配置，供模型、检索与 Guardian 使用。"""
+
 from __future__ import annotations
 
 import json
 import os
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -54,6 +56,8 @@ PROVIDER_ALIASES = {
 
 @dataclass(frozen=True)
 class Settings:
+    """后端进程启动时加载的配置。"""
+
     backend_dir: Path
     project_root: Path
     llm_provider: str
@@ -66,6 +70,33 @@ class Settings:
     embedding_base_url: str
     component_char_limit: int = 20_000
     terminal_timeout_seconds: int = 30
+    guardian_enabled: bool = False
+    guardian_model: str | None = None
+    guardian_base_url: str | None = None
+    guardian_api_key: str | None = field(default=None, repr=False)
+    guardian_timeout_ms: int = 1500
+    guardian_allow_client_toggle: bool = False
+    bridge_routing_enabled: bool = True
+    bridge_routing_allow_client_toggle: bool = True
+    bridge_routing_model: str | None = None
+    bridge_routing_base_url: str | None = None
+    bridge_routing_api_key: str | None = field(default=None, repr=False)
+    bridge_routing_timeout_ms: int = 5000
+
+    @property
+    def guardian_configured(self) -> bool:
+        """判断独立分类端点是否已经配齐。"""
+        return bool(self.guardian_model and self.guardian_base_url and self.guardian_api_key)
+
+    @property
+    def guardian_can_toggle(self) -> bool:
+        """只有已配置的分类器才接受客户端本轮选择。"""
+        return self.guardian_allow_client_toggle and self.guardian_configured
+
+    @property
+    def bridge_routing_can_toggle(self) -> bool:
+        """允许按轮覆盖默认路由模式，启用时由分类入口校验模型配置。"""
+        return self.bridge_routing_allow_client_toggle
 
 
 def _load_env_file() -> Path:
@@ -147,8 +178,32 @@ def _resolve_embedding_base_url(provider: str) -> str:
     )
 
 
+def _read_env_flag(name: str, *, default: bool = False) -> bool:
+    """解析布尔环境配置，缺省时使用调用方指定的默认值。"""
+    raw = _first_env(name)
+    if raw is None:
+        return default
+    value = raw.lower()
+    enabled = {"true", "1", "yes", "on"}
+    if value not in enabled | {"false", "0", "no", "off"}:
+        raise ValueError(f"{name} 应为 true 或 false")
+    return value in enabled
+
+
+def _read_timeout_ms(name: str, default: int) -> int:
+    """解析正整数毫秒数，供分类调用限制等待时间。"""
+    try:
+        value = int(_first_env(name) or default)
+    except ValueError:
+        raise ValueError(f"{name} 应为正整数") from None
+    if value <= 0:
+        raise ValueError(f"{name} 应为正整数")
+    return value
+
+
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
+    """读取并缓存后端环境配置，进程重启时重新读取。"""
     backend_dir = _load_env_file()
     project_root = backend_dir.parent
 
@@ -174,6 +229,18 @@ def get_settings() -> Settings:
         embedding_model=_resolve_embedding_model(embedding_provider),
         embedding_api_key=_resolve_embedding_api_key(embedding_provider),
         embedding_base_url=_resolve_embedding_base_url(embedding_provider),
+        guardian_enabled=_read_env_flag("GUARDIAN_ENABLED"),
+        guardian_allow_client_toggle=_read_env_flag("GUARDIAN_ALLOW_CLIENT_TOGGLE"),
+        guardian_model=_first_env("GUARDIAN_MODEL"),
+        guardian_base_url=_first_env("GUARDIAN_BASE_URL"),
+        guardian_api_key=_first_env("GUARDIAN_API_KEY"),
+        guardian_timeout_ms=_read_timeout_ms("GUARDIAN_TIMEOUT_MS", 1500),
+        bridge_routing_enabled=_read_env_flag("BRIDGE_ROUTING_ENABLED", default=True),
+        bridge_routing_allow_client_toggle=_read_env_flag("BRIDGE_ROUTING_ALLOW_CLIENT_TOGGLE", default=True),
+        bridge_routing_model=_first_env("BRIDGE_ROUTING_MODEL"),
+        bridge_routing_base_url=_first_env("BRIDGE_ROUTING_BASE_URL"),
+        bridge_routing_api_key=_first_env("BRIDGE_ROUTING_API_KEY"),
+        bridge_routing_timeout_ms=_read_timeout_ms("BRIDGE_ROUTING_TIMEOUT_MS", 5000),
     )
 
 
