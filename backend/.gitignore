@@ -1,0 +1,5 @@
+/tmp/
+/storage/document-index/
+/storage/sessions.sqlite3
+/storage/sessions.sqlite3-*
+/evaluation/bridge_routing/Qwen2-5/models/

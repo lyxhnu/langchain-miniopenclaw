@@ -1,6 +1,15 @@
+# Local credentials and configuration (keep shareable examples)
 .env
-.venv/
+.env.*
+!.env.example
 backend/.env
+backend/.env.*
+!backend/.env.example
+/backend/myenv
+/backend/myenv.*
+
+# Python environments and caches
+.venv/
 backend/.venv/
 __pycache__/
 *.pyc
